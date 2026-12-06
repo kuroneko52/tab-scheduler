@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Scheduler",
+  "description": "一定時間が経過したタブを自動で閉じます",
+  "version": "1.0.0",
+  "permissions": ["tabs", "storage", "alarms"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Tab Scheduler",
+    "default_popup": "popup/popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tab-scheduler@kuroneko52.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

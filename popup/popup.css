@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  width: 360px;
+  margin: 0;
+  padding: 12px;
+}
+
+h1 { font-size: 18px; }
+h2 { margin: 16px 0 8px; font-size: 15px; }
+legend, label { font-size: 13px; }
+fieldset { border: 1px solid #8886; border-radius: 6px; }
+.toggle { display: flex; align-items: center; gap: 8px; }
+.time-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.time-grid label { display: flex; flex-direction: column; }
+input[type="number"] { width: 70px; padding: 5px; }
+.current-tab { word-break: break-all; margin: 8px 0; }
+.actions { display: flex; gap: 8px; }
+button { cursor: pointer; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; justify-content: space-between; gap: 8px; margin: 5px 0; }
+li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
