@@ -1,3 +1,5 @@
+const api = globalThis.browser ?? globalThis.chrome;
+
 const DEFAULT_SETTINGS = {
   enabled: true,
   days: 0,
@@ -6,7 +8,7 @@ const DEFAULT_SETTINGS = {
 };
 
 async function getState() {
-  const state = await browser.storage.local.get(["settings", "tabOpenedAt", "permanentExceptions"]);
+  const state = await api.storage.local.get(["settings", "tabOpenedAt", "permanentExceptions"]);
   return {
     settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
     tabOpenedAt: state.tabOpenedAt || {},
@@ -15,11 +17,11 @@ async function getState() {
 }
 
 async function setState(partial) {
-  await browser.storage.local.set(partial);
+  await api.storage.local.set(partial);
 }
 
 async function getTemporaryExceptions() {
-  const result = await browser.storage.session.get("temporaryExceptions");
+  const result = await api.storage.session.get("temporaryExceptions");
   return result.temporaryExceptions || [];
 }
 
@@ -38,7 +40,7 @@ function tabKey(tab) {
 
 async function ensureOpenedAtForCurrentTabs() {
   const state = await getState();
-  const tabs = await browser.tabs.query({});
+  const tabs = await api.tabs.query({});
   const now = Date.now();
 
   for (const tab of tabs) {
@@ -71,7 +73,7 @@ async function closeExpiredTabs() {
   if (timeoutMs <= 0) return;
 
   const now = Date.now();
-  const tabs = await browser.tabs.query({});
+  const tabs = await api.tabs.query({});
 
   for (const tab of tabs) {
     const key = tabKey(tab);
@@ -79,28 +81,28 @@ async function closeExpiredTabs() {
 
     const openedAt = refreshed.tabOpenedAt[tab.id];
     if (typeof openedAt === "number" && now - openedAt >= timeoutMs) {
-      await browser.tabs.remove(tab.id);
+      await api.tabs.remove(tab.id);
     }
   }
 }
 
 async function scheduleAlarm() {
-  await browser.alarms.create("tab-scheduler-check", { periodInMinutes: 1 });
+  await api.alarms.create("tab-scheduler-check", { periodInMinutes: 1 });
 }
 
-browser.tabs.onCreated.addListener(async (tab) => {
+api.tabs.onCreated.addListener(async (tab) => {
   const state = await getState();
   state.tabOpenedAt[tab.id] = Date.now();
   await setState({ tabOpenedAt: state.tabOpenedAt });
 });
 
-browser.tabs.onRemoved.addListener(async (tabId) => {
+api.tabs.onRemoved.addListener(async (tabId) => {
   const state = await getState();
   delete state.tabOpenedAt[tabId];
   await setState({ tabOpenedAt: state.tabOpenedAt });
 });
 
-browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+api.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   if (changeInfo.url) {
     const state = await getState();
     state.tabOpenedAt[tabId] = Date.now();
@@ -108,16 +110,16 @@ browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   }
 });
 
-browser.alarms.onAlarm.addListener((alarm) => {
+api.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "tab-scheduler-check") closeExpiredTabs();
 });
 
-browser.runtime.onStartup.addListener(async () => {
-  await browser.storage.session.remove("temporaryExceptions");
+api.runtime.onStartup.addListener(async () => {
+  await api.storage.session.remove("temporaryExceptions");
   await closeExpiredTabs();
 });
 
-browser.runtime.onInstalled.addListener(async () => {
+api.runtime.onInstalled.addListener(async () => {
   await ensureOpenedAtForCurrentTabs();
   await scheduleAlarm();
 });

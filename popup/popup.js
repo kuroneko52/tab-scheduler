@@ -1,3 +1,4 @@
+const api = globalThis.browser ?? globalThis.chrome;
 let currentTab;
 
 function tabKey(tab) {
@@ -5,8 +6,8 @@ function tabKey(tab) {
 }
 
 async function getState() {
-  const stored = await browser.storage.local.get(["settings", "permanentExceptions"]);
-  const session = await browser.storage.session.get("temporaryExceptions");
+  const stored = await api.storage.local.get(["settings", "permanentExceptions"]);
+  const session = await api.storage.session.get("temporaryExceptions");
   return {
     settings: {
       enabled: stored.settings?.enabled ?? true,
@@ -20,7 +21,7 @@ async function getState() {
 }
 
 async function saveSettings() {
-  await browser.storage.local.set({
+  await api.storage.local.set({
     settings: {
       enabled: document.querySelector("#enabled").checked,
       days: Math.max(0, Number(document.querySelector("#days").value) || 0),
@@ -37,7 +38,7 @@ function addUnique(list, value) {
 async function addTemporary() {
   const state = await getState();
   const key = tabKey(currentTab);
-  await browser.storage.session.set({
+  await api.storage.session.set({
     temporaryExceptions: addUnique(state.temporaryExceptions, key)
   });
   await render();
@@ -46,7 +47,7 @@ async function addTemporary() {
 async function addPermanent() {
   const state = await getState();
   const key = tabKey(currentTab);
-  await browser.storage.local.set({
+  await api.storage.local.set({
     permanentExceptions: addUnique(state.permanentExceptions, key)
   });
   await render();
@@ -77,7 +78,7 @@ async function renderList(elementId, values, storageArea, storageKey) {
 }
 
 async function render() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   currentTab = tab;
 
   const state = await getState();
@@ -87,8 +88,8 @@ async function render() {
   document.querySelector("#minutes").value = state.settings.minutes;
   document.querySelector("#currentTab").textContent = tab?.title || tab?.url || "タブなし";
 
-  await renderList("permanentList", state.permanentExceptions, browser.storage.local, "permanentExceptions");
-  await renderList("temporaryList", state.temporaryExceptions, browser.storage.session, "temporaryExceptions");
+  await renderList("permanentList", state.permanentExceptions, api.storage.local, "permanentExceptions");
+  await renderList("temporaryList", state.temporaryExceptions, api.storage.session, "temporaryExceptions");
 }
 
 document.querySelector("#enabled").addEventListener("change", saveSettings);

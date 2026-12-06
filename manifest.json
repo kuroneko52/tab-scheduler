@@ -10,11 +10,5 @@
   "action": {
     "default_title": "Tab Scheduler",
     "default_popup": "popup/popup.html"
-  },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "tab-scheduler@kuroneko52.local",
-      "strict_min_version": "109.0"
-    }
   }
 }
