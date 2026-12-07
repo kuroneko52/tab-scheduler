@@ -48,9 +48,36 @@ function domainExceptionFromEntry(value) {
   return legacyDomainException(value.value);
 }
 
+function normalizeDomainException(exception) {
+  if (!exception || typeof exception !== "object" || exception.type !== "domain" || typeof exception.value !== "string") {
+    return exception;
+  }
+
+  try {
+    const url = new URL(exception.value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return exception;
+    const hostname = url.hostname.replace(/\.$/, "").toLowerCase();
+    return hostname ? { ...exception, value: hostname } : exception;
+  } catch {
+    return exception;
+  }
+}
+
 async function getState() {
   const stored = await api.storage.local.get(["settings", "permanentExceptions"]);
   const session = await api.storage.session.get("temporaryExceptions");
+  const storedPermanent = Array.isArray(stored.permanentExceptions) ? stored.permanentExceptions : [];
+  const storedTemporary = Array.isArray(session.temporaryExceptions) ? session.temporaryExceptions : [];
+  const permanentExceptions = storedPermanent.map(normalizeDomainException);
+  const temporaryExceptions = storedTemporary.map(normalizeDomainException);
+
+  if (JSON.stringify(permanentExceptions) !== JSON.stringify(storedPermanent)) {
+    await api.storage.local.set({ permanentExceptions });
+  }
+  if (JSON.stringify(temporaryExceptions) !== JSON.stringify(storedTemporary)) {
+    await api.storage.session.set({ temporaryExceptions });
+  }
+
   return {
     settings: {
       enabled: stored.settings?.enabled ?? true,
@@ -58,8 +85,8 @@ async function getState() {
       hours: stored.settings?.hours ?? 0,
       minutes: stored.settings?.minutes ?? 30
     },
-    permanentExceptions: Array.isArray(stored.permanentExceptions) ? stored.permanentExceptions : [],
-    temporaryExceptions: Array.isArray(session.temporaryExceptions) ? session.temporaryExceptions : []
+    permanentExceptions,
+    temporaryExceptions
   };
 }
 

@@ -7,12 +7,33 @@ const DEFAULT_SETTINGS = {
   minutes: 30
 };
 
+function normalizeDomainException(exception) {
+  if (!exception || typeof exception !== "object"" || exception.type !== "domain" || typeof exception.value !== "string") {
+    return exception;
+  }
+
+  try {
+    const url = new URL(exception.value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return exception;
+    const hostname = url.hostname.replace(/\.$/, "").toLowerCase();
+    return hostname ? { ...exception, value: hostname } : exception;
+  } catch {
+    return exception;
+  }
+}
+
 async function getState() {
   const state = await api.storage.local.get(["settings", "tabOpenedAt", "permanentExceptions"]);
+  const storedExceptions = Array.isArray(state.permanentExceptions) ? state.permanentExceptions : [];
+  const permanentExceptions = storedExceptions.map(normalizeDomainException);
+  if (JSON.stringify(permanentExceptions) !== JSON.stringify(storedExceptions)) {
+    await api.storage.local.set({ permanentExceptions });
+  }
+
   return {
     settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
     tabOpenedAt: state.tabOpenedAt || {},
-    permanentExceptions: Array.isArray(state.permanentExceptions) ? state.permanentExceptions : []
+    permanentExceptions
   };
 }
 
