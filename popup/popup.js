@@ -5,39 +5,40 @@ function tabKey(tab) {
   return tab.url || `tab-id:${tab.id}`;
 }
 
-function normalizePageUrl(value) {
+function parseHttpUrl(value) {
   try {
     const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
-    return `${url.protocol}//${url.host}${pathname}`;
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
 }
 
-function getDomainKey(value) {
-  try {
-    const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return null;
-  }
+function normalizePageUrl(value) {
+  const url = parseHttpUrl(value);
+  if (!url) return null;
+  const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
+  return `${url.protocol}//${url.host}${pathname}`;
 }
 
 function exceptionFromTab(tab, scope) {
   const exact = tabKey(tab);
   if (scope === "exact") return { type: "exact", value: exact };
-  if (scope === "domain") {
-    const value = getDomainKey(exact);
-    return value ? { type: "domain", value } : null;
-  }
+
+  const url = parseHttpUrl(exact);
+  if (!url) return null;
+  if (scope === "domain") return { type: "domain", value: url.hostname.toLowerCase() };
   if (scope === "page") {
     const value = normalizePageUrl(exact);
     return value ? { type: "page", value } : null;
   }
   return null;
+}
+
+function legacyDomainException(value) {
+  const url = parseHttpUrl(value);
+  if (!url) return null;
+  return { type: "domain", value: url.hostname.toLowerCase() };
 }
 
 async function getState() {
@@ -67,7 +68,8 @@ async function saveSettings() {
 }
 
 function addUnique(list, value) {
-  return list.some((item) => item.type === value.type && item.value === value.value)
+  return list.some((item) => item && typeof item === "object" &&
+    item.type === value.type && item.value === value.value)
     ? list
     : [...list, value];
 }
@@ -98,6 +100,7 @@ function exceptionLabel(exception) {
   if (typeof exception === "string") {
     return `${exception}（完全一致・旧形式）`;
   }
+  if (!exception || typeof exception.value !== "string") return "無効な例外";
   const labels = { exact: "完全一致", domain: "ドメイン", page: "ページ配下" };
   return `${exception.value}（${labels[exception.type] || exception.type}）`;
 }
@@ -110,18 +113,38 @@ async function renderList(elementId, values, storageArea, storageKey) {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.textContent = exceptionLabel(value);
-    name.title = typeof value === "string" ? value : value.value;
+    name.title = typeof value === "string" ? value : value?.value || "";
+
+    if (typeof value === "string") {
+      const domainException = legacyDomainException(value);
+      if (domainException) {
+        const convert = document.createElement("button");
+        convert.type = "button";
+        convert.textContent = "ドメイン化";
+        convert.title = "このURLのホスト全体に適用する例外へ変更";
+        convert.addEventListener("click", async () => {
+          const next = values.filter((entry) => entry !== value);
+          await storageArea.set({ [storageKey]: addUnique(next, domainException) });
+          await render();
+        });
+        item.append(name, convert);
+      } else {
+        item.append(name);
+      }
+    } else {
+      item.append(name);
+    }
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "解除";
     remove.addEventListener("click", async () => {
-      const next = values.filter((item) => item !== value);
+      const next = values.filter((entry) => entry !== value);
       await storageArea.set({ [storageKey]: next });
       await render();
     });
 
-    item.append(name, remove);
+    item.append(remove);
     list.append(item);
   }
 }

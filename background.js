@@ -29,48 +29,49 @@ function tabKey(tab) {
   return tab.url || `tab-id:${tab.id}`;
 }
 
-function normalizePageUrl(value) {
+function parseHttpUrl(value) {
   try {
     const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
-    return `${url.protocol}//${url.host}${pathname}`;
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
 }
 
-function getDomainKey(value) {
-  try {
-    const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return null;
-  }
+function normalizePagePath(pathname) {
+  if (pathname === "/") return "/";
+  return pathname.replace(/\/+$/, "") || "/";
 }
 
 function isPageMatch(tabUrl, pageUrl) {
-  try {
-    const tab = new URL(tabUrl);
-    const page = new URL(pageUrl);
-    if (tab.protocol !== page.protocol || tab.host !== page.host) return false;
+  const tab = parseHttpUrl(tabUrl);
+  const page = parseHttpUrl(pageUrl);
+  if (!tab || !page || tab.hostname.toLowerCase() !== page.hostname.toLowerCase()) return false;
 
-    const tabPath = tab.pathname.replace(/\/+$/, "") || "/";
-    const pagePath = page.pathname.replace(/\/+$/, "") || "/";
-    if (pagePath === "/") return tabPath === "/";
-    return tabPath === pagePath || tabPath.startsWith(`${pagePath}/`);
-  } catch {
-    return false;
-  }
+  const tabPath = normalizePagePath(tab.pathname);
+  const pagePath = normalizePagePath(page.pathname);
+  return pagePath === "/" || tabPath === pagePath || tabPath.startsWith(`${pagePath}/`);
 }
 
 function isExceptionMatch(tabUrl, exception) {
+  // Legacy string entries are retained as exact URL matches until the user converts/removes them.
   if (typeof exception === "string") return tabUrl === exception;
   if (!exception || typeof exception.value !== "string") return false;
 
   if (exception.type === "exact") return tabUrl === exception.value;
-  if (exception.type === "domain") return getDomainKey(tabUrl) === exception.value;
+  const tab = parseHttpUrl(tabUrl);
+  if (!tab) return false;
+
+  if (exception.type === "domain") {
+    let registeredHost = exception.value;
+    try {
+      if (/^https?:\/\//i.test(registeredHost)) registeredHost = new URL(registeredHost).hostname;
+    } catch {
+      return false;
+    }
+    registeredHost = registeredHost.replace(/\.$/, "").toLowerCase();
+    return Boolean(registeredHost) && tab.hostname.replace(/\.$/, "").toLowerCase() === registeredHost;
+  }
   if (exception.type === "page") return isPageMatch(tabUrl, exception.value);
   return false;
 }
@@ -104,9 +105,6 @@ async function closeExpiredTabs() {
 
   await ensureOpenedAtForCurrentTabs();
   const refreshed = await getState();
-  const permanentExceptions = Array.isArray(refreshed.permanentExceptions)
-    ? refreshed.permanentExceptions
-    : [];
   const temporaryExceptions = await getTemporaryExceptions();
   const timeoutMs = (
     (state.settings.days * 24 * 60 * 60) +
@@ -121,7 +119,10 @@ async function closeExpiredTabs() {
 
   for (const tab of tabs) {
     const key = tabKey(tab);
-    if (isExcepted(key, permanentExceptions) || isExcepted(key, temporaryExceptions)) continue;
+    if (
+      isExcepted(key, refreshed.permanentExceptions) ||
+      isExcepted(key, temporaryExceptions)
+    ) continue;
 
     const openedAt = refreshed.tabOpenedAt[tab.id];
     if (typeof openedAt === "number" && now - openedAt >= timeoutMs) {
