@@ -18,7 +18,7 @@ function normalizePageUrl(value) {
   const url = parseHttpUrl(value);
   if (!url) return null;
   const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
-  return `${url.protocol}//${url.host}${pathname}`;
+  return `${url.protocol}//${url.hostname}${pathname}`;
 }
 
 function exceptionFromTab(tab, scope) {
@@ -33,6 +33,12 @@ function exceptionFromTab(tab, scope) {
     return value ? { type: "page", value } : null;
   }
   return null;
+}
+
+function legacyDomainException(value) {
+  const url = parseHttpUrl(value);
+  if (!url || (url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) return null;
+  return { type: "domain", value: url.hostname.toLowerCase() };
 }
 
 async function getState() {
@@ -91,6 +97,15 @@ function exceptionLabel(exception) {
   return `${exception.value}（${labels[exception.type] || exception.type}）`;
 }
 
+async function convertLegacyToDomain(value, values, storageArea, storageKey) {
+  const converted = legacyDomainException(value);
+  if (!converted) return;
+  const next = values.filter((item) => item !== value);
+  const updated = addUnique(next, converted);
+  await storageArea.set({ [storageKey]: updated });
+  await render();
+}
+
 async function renderList(elementId, values, storageArea, storageKey) {
   const list = document.querySelector(`#${elementId}`);
   list.replaceChildren();
@@ -101,6 +116,18 @@ async function renderList(elementId, values, storageArea, storageKey) {
     name.textContent = exceptionLabel(value);
     name.title = typeof value === "string" ? value : value.value;
 
+    const actions = document.createElement("div");
+    actions.className = "exception-actions";
+
+    if (typeof value === "string" && legacyDomainException(value)) {
+      const convert = document.createElement("button");
+      convert.type = "button";
+      convert.textContent = "ドメイン化";
+      convert.title = "この旧形式のURL例外を同じホスト全体に適用します";
+      convert.addEventListener("click", () => convertLegacyToDomain(value, values, storageArea, storageKey));
+      actions.append(convert);
+    }
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "解除";
@@ -110,7 +137,8 @@ async function renderList(elementId, values, storageArea, storageKey) {
       await render();
     });
 
-    item.append(name, remove);
+    actions.append(remove);
+    item.append(name, actions);
     list.append(item);
   }
 }

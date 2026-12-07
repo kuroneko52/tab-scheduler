@@ -54,7 +54,7 @@ function isPageMatch(tabUrl, pageUrl) {
 }
 
 function isExceptionMatch(tabUrl, exception) {
-  // Preserve exceptions created by older versions as full-URL exact matches.
+  // Legacy string entries are retained as exact URL matches until the user converts/removes them.
   if (typeof exception === "string") return tabUrl === exception;
   if (!exception || typeof exception.value !== "string") return false;
 
@@ -63,8 +63,14 @@ function isExceptionMatch(tabUrl, exception) {
   if (!tab) return false;
 
   if (exception.type === "domain") {
-    const registeredHost = exception.value.replace(/^https?:\/\//i, "").split(/[/:?#]/, 1)[0];
-    return tab.hostname.toLowerCase() === registeredHost.toLowerCase();
+    let registeredHost = exception.value;
+    try {
+      if (/^https?:\/\//i.test(registeredHost)) registeredHost = new URL(registeredHost).hostname;
+    } catch {
+      return false;
+    }
+    registeredHost = registeredHost.replace(/\.$/, "").toLowerCase();
+    return Boolean(registeredHost) && tab.hostname.replace(/\.$/, "").toLowerCase() === registeredHost;
   }
   if (exception.type === "page") return isPageMatch(tabUrl, exception.value);
   return false;
