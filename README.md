@@ -6,10 +6,10 @@ Edge と Firefox で動作する、一定時間が経過したタブを自動で
 
 - 自動終了の有効・無効を切り替え
 - タブを開いてからの経過時間を日・時間・分で設定（初期値は30分）
-- 現在のタブを対象に、一時的または恒久的な例外を登録
+- 珻在のタブを対象に、一時的または恒久的な例外を登録
 - 例外は「完全一致」「ドメイン」「ページ配下」から指定
 - 例外一覧から個別に解除
-- 古い形式の恒久例外（URL文字列）は、HTTP(S) URLであれば「ドメイン化」してホスト単位の例外に変換可能
+- 登録済みの HTTP(S) URL 例外は、一覧の「ドメイン化」ボタンでホスト単位の例外に変換可能
 
 ## 例外の指定方法
 
@@ -42,4 +42,4 @@ Edge はルートの `manifest.json`（Manifest V3、バックグラウンド se
 
 ## Firefox への読み込み
 
-Firefox 用には `manifest.firefox.json` を使用します。Firefox の一時アドオンとして読み込む場合は、`about:debugging#/runtime/this-firefox` を開き、「一時的なアドオンを読み込む」から `manifest.firefox.json` を選択してください。配布用に配置する場合は、Firefox 用マニフェストを `manifest.json` として含むフォルダーを用意してください。
+Firefox 用には `manifest.firefox.json` を使用します。Firefox の一時アドオンとして読み込む場合は、`about:debugging#/runtime/this-firefox` を開き、「一時的なアドオンを読み込む」から `manifest.firefox.json` を選択します。
