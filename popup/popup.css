@@ -18,8 +18,8 @@ fieldset { border: 1px solid #8886; border-radius: 6px; }
 .time-grid label { display: flex; flex-direction: column; }
 input[type="number"] { width: 70px; padding: 5px; }
 .current-tab { word-break: break-all; margin: 8px 0; }
-.actions { display: flex; gap: 8px; }
-button { cursor: pointer; }
+.actions { display: flex; gap: 8px; margin: 6px 0; }
+.actions button { flex: 1; cursor: pointer; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; justify-content: space-between; gap: 8px; margin: 5px 0; }
 li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

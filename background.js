@@ -12,7 +12,7 @@ async function getState() {
   return {
     settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
     tabOpenedAt: state.tabOpenedAt || {},
-    permanentExceptions: state.permanentExceptions || []
+    permanentExceptions: Array.isArray(state.permanentExceptions) ? state.permanentExceptions : []
   };
 }
 
@@ -22,20 +22,61 @@ async function setState(partial) {
 
 async function getTemporaryExceptions() {
   const result = await api.storage.session.get("temporaryExceptions");
-  return result.temporaryExceptions || [];
-}
-
-async function getExceptionKeys() {
-  const state = await getState();
-  const temporaryExceptions = await getTemporaryExceptions();
-  return {
-    permanent: new Set(state.permanentExceptions),
-    temporary: new Set(temporaryExceptions)
-  };
+  return Array.isArray(result.temporaryExceptions) ? result.temporaryExceptions : [];
 }
 
 function tabKey(tab) {
   return tab.url || `tab-id:${tab.id}`;
+}
+
+function normalizePageUrl(value) {
+  try {
+    const url = new URL(value);
+    if (!url.protocol.startsWith("http")) return null;
+    const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
+    return `${url.protocol}//${url.host}${pathname}`;
+  } catch {
+    return null;
+  }
+}
+
+function getDomainKey(value) {
+  try {
+    const url = new URL(value);
+    if (!url.protocol.startsWith("http")) return null;
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
+function isPageMatch(tabUrl, pageUrl) {
+  try {
+    const tab = new URL(tabUrl);
+    const page = new URL(pageUrl);
+    if (tab.protocol !== page.protocol || tab.host !== page.host) return false;
+
+    const tabPath = tab.pathname.replace(/\/+$/, "") || "/";
+    const pagePath = page.pathname.replace(/\/+$/, "") || "/";
+    if (pagePath === "/") return tabPath === "/";
+    return tabPath === pagePath || tabPath.startsWith(`${pagePath}/`);
+  } catch {
+    return false;
+  }
+}
+
+function isExceptionMatch(tabUrl, exception) {
+  if (typeof exception === "string") return tabUrl === exception;
+  if (!exception || typeof exception.value !== "string") return false;
+
+  if (exception.type === "exact") return tabUrl === exception.value;
+  if (exception.type === "domain") return getDomainKey(tabUrl) === exception.value;
+  if (exception.type === "page") return isPageMatch(tabUrl, exception.value);
+  return false;
+}
+
+function isExcepted(tabUrl, exceptions) {
+  return exceptions.some((exception) => isExceptionMatch(tabUrl, exception));
 }
 
 async function ensureOpenedAtForCurrentTabs() {
@@ -63,7 +104,10 @@ async function closeExpiredTabs() {
 
   await ensureOpenedAtForCurrentTabs();
   const refreshed = await getState();
-  const exceptions = await getExceptionKeys();
+  const permanentExceptions = Array.isArray(refreshed.permanentExceptions)
+    ? refreshed.permanentExceptions
+    : [];
+  const temporaryExceptions = await getTemporaryExceptions();
   const timeoutMs = (
     (state.settings.days * 24 * 60 * 60) +
     (state.settings.hours * 60 * 60) +
@@ -77,7 +121,7 @@ async function closeExpiredTabs() {
 
   for (const tab of tabs) {
     const key = tabKey(tab);
-    if (exceptions.permanent.has(key) || exceptions.temporary.has(key)) continue;
+    if (isExcepted(key, permanentExceptions) || isExcepted(key, temporaryExceptions)) continue;
 
     const openedAt = refreshed.tabOpenedAt[tab.id];
     if (typeof openedAt === "number" && now - openedAt >= timeoutMs) {
