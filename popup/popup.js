@@ -5,36 +5,31 @@ function tabKey(tab) {
   return tab.url || `tab-id:${tab.id}`;
 }
 
-function normalizePageUrl(value) {
+function parseHttpUrl(value) {
   try {
     const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
-    return `${url.protocol}//${url.host}${pathname}`;
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
 }
 
-function getDomainKey(value) {
-  try {
-    const url = new URL(value);
-    if (!url.protocol.startsWith("http")) return null;
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return null;
-  }
+function normalizePageUrl(value) {
+  const url = parseHttpUrl(value);
+  if (!url) return null;
+  const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
+  return `${url.protocol}//${url.host}${pathname}`;
 }
 
 function exceptionFromTab(tab, scope) {
-  const exact = tabKey(tab);
-  if (scope === "exact") return { type: "exact", value: exact };
-  if (scope === "domain") {
-    const value = getDomainKey(exact);
-    return value ? { type: "domain", value } : null;
-  }
+  const url = tabKey(tab);
+  if (scope === "exact") return { type: "exact", value: url };
+
+  const parsed = parseHttpUrl(url);
+  if (!parsed) return null;
+  if (scope === "domain") return { type: "domain", value: parsed.hostname.toLowerCase() };
   if (scope === "page") {
-    const value = normalizePageUrl(exact);
+    const value = normalizePageUrl(url);
     return value ? { type: "page", value } : null;
   }
   return null;
@@ -67,37 +62,31 @@ async function saveSettings() {
 }
 
 function addUnique(list, value) {
-  return list.some((item) => item.type === value.type && item.value === value.value)
+  return list.some((item) => item?.type === value.type && item?.value === value.value)
     ? list
     : [...list, value];
 }
 
-async function addTemporary(scope) {
+async function addException(scope, persistence) {
   if (!currentTab) return;
   const exception = exceptionFromTab(currentTab, scope);
   if (!exception) return;
-  const state = await getState();
-  await api.storage.session.set({
-    temporaryExceptions: addUnique(state.temporaryExceptions, exception)
-  });
-  await render();
-}
 
-async function addPermanent(scope) {
-  if (!currentTab) return;
-  const exception = exceptionFromTab(currentTab, scope);
-  if (!exception) return;
   const state = await getState();
-  await api.storage.local.set({
-    permanentExceptions: addUnique(state.permanentExceptions, exception)
-  });
+  if (persistence === "temporary") {
+    await api.storage.session.set({
+      temporaryExceptions: addUnique(state.temporaryExceptions, exception)
+    });
+  } else {
+    await api.storage.local.set({
+      permanentExceptions: addUnique(state.permanentExceptions, exception)
+    });
+  }
   await render();
 }
 
 function exceptionLabel(exception) {
-  if (typeof exception === "string") {
-    return `${exception}（完全一致・旧形式）`;
-  }
+  if (typeof exception === "string") return `${exception}（完全一致・旧形式）`;
   const labels = { exact: "完全一致", domain: "ドメイン", page: "ページ配下" };
   return `${exception.value}（${labels[exception.type] || exception.type}）`;
 }
@@ -145,11 +134,11 @@ document.querySelector("#enabled").addEventListener("change", saveSettings);
 for (const id of ["days", "hours", "minutes"]) {
   document.querySelector(`#${id}`).addEventListener("change", saveSettings);
 }
-document.querySelector("#temporaryExact").addEventListener("click", () => addTemporary("exact"));
-document.querySelector("#permanentExact").addEventListener("click", () => addPermanent("exact"));
-document.querySelector("#temporaryDomain").addEventListener("click", () => addTemporary("domain"));
-document.querySelector("#permanentDomain").addEventListener("click", () => addPermanent("domain"));
-document.querySelector("#temporaryPage").addEventListener("click", () => addTemporary("page"));
-document.querySelector("#permanentPage").addEventListener("click", () => addPermanent("page"));
+for (const scope of ["domain", "page", "exact"]) {
+  for (const persistence of ["permanent", "temporary"]) {
+    const button = document.querySelector(`#${persistence}${scope[0].toUpperCase()}${scope.slice(1)}`);
+    button.addEventListener("click", () => addException(scope, persistence));
+  }
+}
 
 render();
