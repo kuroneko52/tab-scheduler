@@ -37,8 +37,8 @@ function exceptionFromTab(tab, scope) {
 
 function legacyDomainException(value) {
   const url = parseHttpUrl(value);
-  if (!url) return null;
-  return { type: "domain", value: url.hostname.toLowerCase() };
+  if (!url || !url.hostname) return null;
+  return { type: "domain", value: url.hostname.replace(/\.$/, "").toLowerCase() };
 }
 
 async function getState() {
@@ -67,11 +67,13 @@ async function saveSettings() {
   });
 }
 
+function sameException(left, right) {
+  return left && typeof left === "object" &&
+    left.type === right.type && left.value === right.value;
+}
+
 function addUnique(list, value) {
-  return list.some((item) => item && typeof item === "object" &&
-    item.type === value.type && item.value === value.value)
-    ? list
-    : [...list, value];
+  return list.some((item) => sameException(item, value)) ? list : [...list, value];
 }
 
 async function addTemporary(scope) {
@@ -115,21 +117,26 @@ async function renderList(elementId, values, storageArea, storageKey) {
     name.textContent = exceptionLabel(value);
     name.title = typeof value === "string" ? value : value?.value || "";
 
-    if (typeof value === "string") {
+    if (storageKey === "permanentExceptions" && typeof value === "string") {
       const domainException = legacyDomainException(value);
+      item.append(name);
       if (domainException) {
         const convert = document.createElement("button");
         convert.type = "button";
         convert.textContent = "ドメイン化";
-        convert.title = "このURLのホスト全体に適用する例外へ変更";
+        convert.title = `このURLのホスト全体（${domainException.value}）に適用する例外へ変更`;
         convert.addEventListener("click", async () => {
-          const next = values.filter((entry) => entry !== value);
-          await storageArea.set({ [storageKey]: addUnique(next, domainException) });
+          // Read the latest value before writing so an exception added while the popup
+          // was open is not accidentally discarded.
+          const latest = await getState();
+          const current = latest.permanentExceptions;
+          const next = current.filter((entry) => entry !== value);
+          await api.storage.local.set({
+            permanentExceptions: addUnique(next, domainException)
+          });
           await render();
         });
-        item.append(name, convert);
-      } else {
-        item.append(name);
+        item.append(convert);
       }
     } else {
       item.append(name);
@@ -139,7 +146,10 @@ async function renderList(elementId, values, storageArea, storageKey) {
     remove.type = "button";
     remove.textContent = "解除";
     remove.addEventListener("click", async () => {
-      const next = values.filter((entry) => entry !== value);
+      const latest = storageKey === "permanentExceptions"
+        ? (await getState()).permanentExceptions
+        : (await getState()).temporaryExceptions;
+      const next = latest.filter((entry) => entry !== value);
       await storageArea.set({ [storageKey]: next });
       await render();
     });
