@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
 };
 
 function normalizeDomainException(exception) {
-  if (!exception || typeof exception !== "object"" || exception.type !== "domain" || typeof exception.value !== "string") {
+  if (!exception || typeof exception !== "object" || exception.type !== "domain" || typeof exception.value !== "string") {
     return exception;
   }
 
